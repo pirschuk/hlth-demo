@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Падел</title>
+<meta name="claude:search" content="Мини-игра: парный матч по паделу в стиле 16-битных приставок. Игрок бегает по корту, бьёт, играет свечи и от стекла, напарник помогает. Один гейм со счётом 15, 30, 40, 60. Пиксельная графика, закат, трибуны, своя музыка. Padel tennis, retro sports game.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:#100624;color:#ceceff;font:15px/1.4 "Trebuchet MS",Verdana,sans-serif;display:flex;flex-direction:column;overflow:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#stage{flex:1;min-height:0;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 45%,#5a2a86 0,#24104e 48%,#100624 78%)}
+canvas{display:block;cursor:none;touch-action:none;outline:0;box-shadow:0 0 0 2px #100624,0 0 0 4px #3a1c78}
+#bar{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center;justify-content:center;padding:8px 16px}
+#bar span b{color:#ffce34;font-weight:700}
+button{font:inherit;color:#fff;background:#34207a;border:0;border-radius:4px;min-height:44px;padding:0 16px;cursor:pointer}
+button:hover{background:#5734ac}button:focus-visible{outline:2px solid #ffce34;outline-offset:2px}button[aria-pressed=true]{background:#ee4a34}
+#pc{display:none}
+@media(hover:none) and (pointer:coarse){#pc{display:grid;place-items:center;position:fixed;inset:0;padding:24px;text-align:center;font-size:20px;background:#100624}}
+@media(max-height:480px){#bar span{display:none}}
+</style></head><body>
+<div id="stage"><canvas id="cv" width="320" height="240" tabindex="0" role="img" aria-label="Игра «Падел»"></canvas></div>
+<div id="pc"><p>Эта игра для компьютера.<br>Открой ссылку там, где есть мышь и клавиатура.</p></div>
+<div id="bar"><span><b>Стрелки или мышь</b> бегать</span><span><b>Пробел или клик</b> удар</span><span><b>X или ПКМ</b> свеча</span>
+<div><button id="snd" aria-pressed="false">Звук</button> <button id="full">На весь экран</button></div></div>
+<script type="module">
+import { init, text, tw } from './font.js';
+import { createPadel, GW, GH } from './padel.js';
+import { unlock, play, music, mute, isMuted } from './sound.js';
+const $ = i => document.getElementById(i), cv = $('cv'), g = cv.getContext('2d'); await init();
+const game = createPadel({ text, tw, sound: play, music, close() {} });
+// рисуем в целое число раз крупнее, до точного размера окна ужимает браузер: пиксели остаются ровными
+function fit() { const s = $('stage'), d = devicePixelRatio || 1, k = Math.max(.5, Math.min((s.clientWidth - 8) / GW, (s.clientHeight - 8) / GH)), n = Math.min(8, Math.max(1, Math.ceil(k * d - .01))); if (cv.width !== GW * n) { cv.width = GW * n; cv.height = GH * n; } cv.style.width = GW * k + 'px'; cv.style.height = GH * k + 'px'; }
+const paint = () => { g.imageSmoothingEnabled = false; g.drawImage(game.draw(), 0, 0, cv.width, cv.height); };
+new ResizeObserver(fit).observe($('stage')); fit();
+const at = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * GW, (e.clientY - r.top) / r.height * GH]; };
+cv.addEventListener('pointerdown', e => { e.preventDefault(); unlock(); cv.focus({ preventScroll: true }); game.pointer('down', ...at(e), e.button); });
+cv.addEventListener('pointermove', e => game.pointer('move', ...at(e)));
+cv.addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('keydown', e => { if (e.ctrlKey || e.metaKey || e.altKey || (e.target.tagName === 'BUTTON' && /Space|Enter/.test(e.code))) return; unlock(); if (/Arrow|Space/.test(e.code)) e.preventDefault(); if (!e.repeat) game.key(e.code, true); });
+addEventListener('keyup', e => game.key(e.code, false)); addEventListener('blur', () => ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].forEach(k => game.key(k, false)));
+$('snd').onclick = () => { unlock(); mute(); $('snd').setAttribute('aria-pressed', isMuted()); $('snd').textContent = isMuted() ? 'Звук выключен' : 'Звук'; cv.focus(); };
+$('full').onclick = () => { (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.() ?? Promise.reject()).catch(() => { $('full').hidden = true; }); cv.focus(); };
+let last = performance.now(), run = true; const step = t => { if (!run) return; game.tick(Math.min(.05, (t - last) / 1000)); last = t; paint(); requestAnimationFrame(step); }; requestAnimationFrame(step);
+if (location.hash === '#still') window.pad = { game, stop() { run = false; }, paint, src: () => game.draw().toDataURL() };
+cv.focus({ preventScroll: true });
+</script></body></html>

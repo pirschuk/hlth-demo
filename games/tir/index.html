@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Тир</title>
+<meta name="claude:search" content="Мини-игра: стрелковый тир от первого лица в стиле 16-битных приставок. Игрок выбирает пистолет Ярыгина, CZ 75, РПК или AR-15 и проходит три упражнения: бумажная мишень, стальные тарелки и движущиеся мишени на трёх дистанциях. Пиксельная графика, прицеливание, отдача, перезарядка, счёт и рекорд. Shooting range, target shooting game.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:#0a0618;color:#ceceff;font:15px/1.4 "Trebuchet MS",Verdana,sans-serif;display:flex;flex-direction:column;overflow:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#stage{flex:1;min-height:0;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 45%,#34207a 0,#1a0a34 48%,#0a0618 78%)}
+canvas{display:block;cursor:none;touch-action:none;outline:0;box-shadow:0 0 0 2px #0a0618,0 0 0 4px #34207a}
+#bar{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center;justify-content:center;padding:8px 16px}
+#bar span b{color:#ffce34;font-weight:700}
+button{font:inherit;color:#fff;background:#34207a;border:0;border-radius:4px;min-height:44px;padding:0 16px;cursor:pointer}
+button:hover{background:#5734ac}button:focus-visible{outline:2px solid #ffce34;outline-offset:2px}button[aria-pressed=true]{background:#ff5700}
+#pc{display:none}
+@media(hover:none) and (pointer:coarse){#pc{display:grid;place-items:center;position:fixed;inset:0;padding:24px;text-align:center;font-size:20px;background:#100624}}
+@media(max-height:480px){#bar span{display:none}}
+</style></head><body>
+<div id="stage"><canvas id="cv" width="320" height="240" tabindex="0" role="img" aria-label="Игра «Тир»"></canvas></div>
+<div id="pc"><p>Эта игра для компьютера.<br>Открой ссылку там, где есть мышь и клавиатура.</p></div>
+<div id="bar"><span><b>Мышь</b> целиться</span><span><b>ЛКМ</b> огонь</span><span><b>ПКМ</b> прицел</span><span><b>R</b> магазин</span><span><b>F</b> осмотр</span><span><b>1–4</b> ствол</span>
+<div><button id="snd" aria-pressed="false">Звук</button> <button id="full">На весь экран</button></div></div>
+<script type="module">
+import { init, text, tw } from './font.js';
+import { createTir, GW, GH } from './tir.js';
+import { unlock, mute, isMuted } from './tir-sound.js';
+const $ = i => document.getElementById(i), cv = $('cv'), g = cv.getContext('2d'), game = createTir({ text, tw });
+init();
+// рисуем в целое число раз крупнее, до точного размера окна ужимает браузер: пиксели остаются ровными
+function fit() { const s = $('stage'), d = devicePixelRatio || 1, k = Math.max(.5, Math.min((s.clientWidth - 8) / GW, (s.clientHeight - 8) / GH)), n = Math.min(8, Math.max(1, Math.ceil(k * d - .01))); if (cv.width !== GW * n) { cv.width = GW * n; cv.height = GH * n; } cv.style.width = GW * k + 'px'; cv.style.height = GH * k + 'px'; }
+const paint = () => { g.imageSmoothingEnabled = false; g.drawImage(game.draw(), 0, 0, cv.width, cv.height); };
+new ResizeObserver(fit).observe($('stage')); fit();
+const at = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * GW, (e.clientY - r.top) / r.height * GH]; };
+// мышь слушаем отдельно: при зажатой ПКМ браузер не присылает pointerdown для ЛКМ
+cv.addEventListener('mousedown', e => { e.preventDefault(); cv.focus({ preventScroll: true }); game.pointer('down', ...at(e), e.button); }); addEventListener('mouseup', e => game.pointer('up', NaN, NaN, e.button));
+addEventListener('pointermove', e => { if (e.target === cv || e.pointerType === 'mouse') game.pointer('move', ...at(e)); });
+addEventListener('blur', () => game.pointer('leave'));
+addEventListener('contextmenu', e => { if (e.target === cv) e.preventDefault(); });
+cv.addEventListener('wheel', e => { e.preventDefault(); if (Math.abs(e.deltaY) > 3 && performance.now() - (cv.wt || 0) > 220) { cv.wt = performance.now(); game.wheel(e.deltaY); } }, { passive: false });
+addEventListener('keydown', e => { if (e.ctrlKey || e.metaKey || e.altKey || (e.target.tagName === 'BUTTON' && /Space|Enter/.test(e.code))) return; if (e.repeat ? /Arrow|Space/.test(e.code) : game.key(e.code, true)) e.preventDefault(); label(); });
+addEventListener('keyup', e => game.key(e.code, false));
+const label = () => { $('snd').setAttribute('aria-pressed', isMuted()); $('snd').textContent = isMuted() ? 'Звук выключен' : 'Звук'; };
+$('snd').onclick = () => { unlock(); mute(); label(); cv.focus(); };
+$('full').onclick = () => { (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.() ?? Promise.reject()).catch(() => { $('full').hidden = true; }); cv.focus(); };
+let last = performance.now(), run = true; const step = t => { if (!run) return; game.tick(Math.min(.05, (t - last) / 1000)); last = t; paint(); requestAnimationFrame(step); }; requestAnimationFrame(step);
+if (location.hash === '#still') window.tir = { game, stop() { run = false; }, paint, src: () => game.draw().toDataURL() };
+cv.focus({ preventScroll: true });
+</script></body></html>
